@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beş Kural Asistanı · Deneme sürümü</title>
+<style>
+/* Deneme sürümü: sekiz adım. Araç (beş kapı) dördüncü adımdır; öncesinde ve sonrasında ölçme vardır.
+   Düzen araçta aynı: solda beş kapı, sağda "kâğıt". Mor = makinenin işi, kehribar = insanın işi. */
+:root{
+  --bg:#F7F6FB; --surface:#FFFFFF; --ink:#1B1A22; --muted:#625F70; --line:#E2DFEC;
+  --machine:#6B4EE6; --machine-soft:#EEEAFE; --human:#A8500A; --human-soft:#FFF1D6;
+  --ok:#1E7A3C; --warn:#B3261E; --paper:#FFFEFA;
+  --display:'Space Grotesk','Inter',system-ui,sans-serif; --body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#121118; --surface:#1C1B24; --ink:#F2F1F7; --muted:#A5A2B5; --line:#33313F;
+  --machine:#A996FF; --machine-soft:#2A2547; --human:#FBBF24; --human-soft:#3A2C0C;
+  --ok:#5CD488; --warn:#FF8A80; --paper:#211F2A; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#121118; --surface:#1C1B24; --ink:#F2F1F7; --muted:#A5A2B5; --line:#33313F;
+  --machine:#A996FF; --machine-soft:#2A2547; --human:#FBBF24; --human-soft:#3A2C0C;
+  --ok:#5CD488; --warn:#FF8A80; --paper:#211F2A; color-scheme:dark }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--body);padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header h1{font:700 40px/1.1 var(--display);letter-spacing:-.02em;margin:0;text-wrap:balance}
+header h1 small{font:700 13px var(--display);letter-spacing:.08em;color:var(--human);border:1px solid var(--human);border-radius:999px;padding:3px 10px;vertical-align:middle;margin-left:8px;white-space:nowrap}
+header p{margin:8px 0 0;color:var(--muted);max-width:68ch}
+#bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--human)}
+#stage{margin:0;font-size:14px;font-weight:700;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;font-weight:600}
+.legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+.legend .m::before{background:var(--machine)} .legend .h::before{background:var(--human)}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;list-style:none;margin:0;padding:0}
+.steps li{padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--muted);min-width:0}
+.steps li b{display:block;font:700 13px var(--display);letter-spacing:.08em}
+.steps li.now{border-color:var(--human);color:var(--ink);box-shadow:inset 0 -3px 0 var(--human)}
+.steps li.done{color:var(--ok);border-color:var(--ok)}
+.tool{display:flex;flex-direction:column;gap:18px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px;align-items:start}
+.gates{display:flex;flex-direction:column;gap:14px;min-width:0}
+.gate{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0}
+.gate h2{font:700 21px/1.2 var(--display);margin:0;display:flex;gap:10px;align-items:baseline}
+.gate h2 small{font:700 13px var(--display);letter-spacing:.08em;color:var(--muted);white-space:nowrap}
+.gate .why{margin:6px 0 0;color:var(--muted);font-size:15px}
+.gate.locked{opacity:.55} .gate.locked .body,.gate.done .body{display:none}
+.gate.done{border-color:var(--ok)} .gate.done h2 small{color:var(--ok)}
+.gate .sum{margin:6px 0 0;font-size:15px} .gate:not(.done) .sum{display:none}
+.gate.now{border-color:var(--human);box-shadow:0 0 0 3px var(--human-soft)}
+.body{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:5px}
+input[type=text],textarea,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+textarea{resize:vertical;min-height:60px}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--machine);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.btn{font:600 16px var(--body);border-radius:10px;padding:10px 16px;border:1px solid transparent;cursor:pointer;text-decoration:none;display:inline-block}
+button[disabled]{opacity:.45;cursor:not-allowed}
+.btn-m{background:var(--machine);color:var(--surface)} .btn-h{background:var(--human);color:var(--surface)}
+.btn-q{background:transparent;border-color:var(--line);color:var(--ink)}
+.need{font-size:14px;color:var(--human);font-weight:600} .need.ok{color:var(--ok)}
+.note{font-size:14px;color:var(--muted)} .err{font-size:14px;color:var(--warn);font-weight:600}
+.check{flex-direction:row;align-items:flex-start;gap:9px;font-weight:500;font-size:15px}
+.check input{margin-top:4px;width:18px;height:18px;flex:none;accent-color:var(--human)}
+.claims{display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0}
+.claims li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+.claims q{font-weight:600;quotes:"“" "”"} .claims span{font-size:14px;color:var(--muted)}
+.claims li.res{border-color:var(--ok)}
+.callout{border-radius:12px;padding:12px 14px;font-size:15px;background:var(--human-soft)}
+.callout.calm{background:var(--machine-soft)}
+.callout a{color:inherit;font-weight:700}
+.paper{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.paper h2{font:700 21px var(--display);margin:0}
+.paper .state{font-size:14px;font-weight:600;color:var(--machine)}
+.paper textarea{min-height:420px;background:transparent;border-style:dashed;line-height:1.55}
+.paper textarea[readonly]{color:var(--muted)}
+.record{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.record b{font-family:var(--display)}
+#banner{background:var(--machine-soft);border-radius:12px;padding:12px 14px;font-size:15px}
+/* Ölçme ekranları */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 22px;max-width:780px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.card h2{font:700 24px/1.2 var(--display);margin:0}
+.card p{margin:0}
+.card ol{margin:0;padding-left:22px}
+.q{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:6px}
+.q>p{font-weight:600}
+.opt{display:block;width:100%;text-align:left;font-weight:500;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:11px 14px}
+.opt.on{background:var(--human-soft);border-color:var(--human);font-weight:600}
+.lk{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.lk button{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:10px 0}
+.lk button.on{background:var(--human-soft);border-color:var(--human)}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.scores{font:700 26px/1.2 var(--display)}
+#sumText{min-height:280px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
+details{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+details summary{font-weight:700;cursor:pointer}
+.key{font-size:15px;margin-top:12px;display:flex;flex-direction:column;gap:2px}
+.key b{color:var(--ok)} .key i{color:var(--muted);font-style:normal}
+footer{max-width:780px;margin:0 auto;width:100%;font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+footer button{font-size:13px;padding:6px 10px}
+@media (max-width:860px){ .cols{grid-template-columns:minmax(0,1fr)} .paper{position:static} .paper textarea{min-height:280px} .steps{grid-template-columns:repeat(2,1fr)} header h1{font-size:30px} }
+@media (prefers-reduced-motion:no-preference){ .gate{transition:opacity .25s,border-color .25s,box-shadow .25s} #bar i{transition:width .3s} }
+dialog#relay{width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--line);border-radius:18px;padding:22px;background:var(--surface);color:var(--ink);font:inherit}
+dialog#relay::backdrop{background:rgba(10,9,16,.6)}
+dialog#relay h2{font:700 24px var(--display);margin:0 0 6px;color:var(--machine)}
+dialog#relay textarea{width:100%;font:15px/1.45 var(--body);padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);resize:vertical}
+dialog#relay .rnote{margin:14px 0 8px;font-weight:600}
+dialog#relay .rlink{font-weight:600;color:var(--machine)}
+dialog#relay .row{margin-top:10px}
+</style></head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Beş Kural Asistanı<small>DENEME SÜRÜMÜ</small></h1>
+  <p>Yapay zekâyla ders materyali hazırlarken beş kuralı sırayla uygulatan bir araç. Bu sürüm, aracın işe yarayıp yaramadığını görmek için hazırlandı.</p>
+</header>
+<div id="bar"><i id="barfill"></i></div>
+<p id="stage" aria-live="polite"></p>
+
+<!-- ADIM 1 · Başlangıç -->
+<section class="card" id="ph0">
+  <h2>Merhaba</h2>
+  <p>Bu sayfa, bir yüksek lisans dersi final projesi için hazırlanan bir aracın denemesidir. Yaklaşık 25 dakika sürer.</p>
+  <ol>
+    <li>Her zaman yazdığın gibi bir istek yazma</li>
+    <li>Altı kısa soru</li>
+    <li>Araçla, kendi dersin için bir materyal hazırlama</li>
+    <li>Araçsız bir istek daha</li>
+    <li>Altı kısa soru daha</li>
+    <li>Araç hakkındaki görüşlerin</li>
+  </ol>
+  <p class="callout calm" id="privNote">Adın sorulmaz. Yazdıkların yalnızca bu cihazda tutulur; sonunda sen kopyalayıp göndermezsen kimseye ulaşmaz. İstediğin an bırakabilirsin. Sorular not için değildir; sana en doğru geleni işaretle.</p>
+  <p class="note">Yanında açık bir yapay zekâ sohbeti (Claude, ChatGPT, Gemini…) olsun. Araç yapay zekâya kendisi bağlanmaz; sana oraya yapıştıracağın metinleri verir.</p>
+  <label>Kodun (sana verilen kod, örnek: T03; adını yazma)<input type="text" id="code" maxlength="20" autocomplete="off"></label>
+  <label>Branşın<input type="text" id="brans" maxlength="40" placeholder="Örnek: İngilizce" autocomplete="off"></label>
+  <label>Öğretmenlikte kaçıncı yılın?<select id="kidem"><option value="">Seç</option><option>Görevde değilim</option><option>1–5 yıl</option><option>6–10 yıl</option><option>11–15 yıl</option><option>16 yıl ve üzeri</option></select></label>
+  <label>Ders hazırlığında yapay zekâyı ne sıklıkla kullanıyorsun?<select id="sik"><option value="">Seç</option><option>Hiç kullanmadım</option><option>Ayda bir iki kez</option><option>Haftada bir iki kez</option><option>Hemen her gün</option></select></label>
+  <label class="check"><input type="checkbox" id="onay">Yukarıdakileri okudum, gönüllü olarak katılıyorum.</label>
+  <div class="row"><button class="btn-h" id="startBtn">Başla</button><span class="need" id="need0"></span></div>
+</section>
+
+<!-- ADIM 3 · Ön sorular -->
+<section class="card" id="ph2" hidden>
+  <h2>Altı kısa soru</h2>
+  <p class="note">Her soruda sana en doğru gelen seçeneği işaretle. Doğru cevapları en sonda göreceksin.</p>
+  <div id="preBox"></div>
+  <div class="row"><button class="btn-h" id="preNext">Devam</button><span class="need" id="preNeed"></span></div>
+</section>
+
+<!-- ADIM 2 · İlk istek (araçsız) -->
+<section class="card" id="ph1" hidden>
+  <h2>Her zamanki gibi yaz</h2>
+  <p>Kendi dersinden bir konu düşün. Yapay zekâya o konuda bir etkinlik ya da materyal hazırlatmak isteseydin <b>şu an ne yazardın?</b></p>
+  <p class="note">Düzeltmeye, güzelleştirmeye çalışma; her zaman yazdığın gibi yaz. Bu isteği yapay zekâya göndermene gerek yok.</p>
+  <label>İsteğin<textarea id="first" rows="5" maxlength="1500"></textarea></label>
+  <div class="row"><button class="btn-h" id="firstNext">Devam</button><span class="need" id="need2"></span></div>
+</section>
+
+<!-- ADIM 4 · Araç -->
+<div class="tool" id="ph3" hidden>
+<p class="callout calm" id="firstEcho"></p>
+<div class="legend"><span class="m">Mor düğme: makine yazar</span><span class="h">Kehribar: senin işin</span></div>
+<ol class="steps" id="steps">
+  <li><b>KAPI 1</b>Önce hedef</li><li><b>KAPI 2</b>Kalem sende</li><li><b>KAPI 3</b>Doğrula</li><li><b>KAPI 4</b>Kullandığını söyle</li><li><b>KAPI 5</b>Düşünmeyi devretme</li>
+</ol>
+<div id="banner">Bir kapı kapanmadan sonraki açılmaz. Makinenin işi gelince araç sana bir istek metni verir: kopyala, kullandığın yapay zekâ sohbetine yapıştır, cevabı buraya geri getir.</div>
+
+<div class="cols">
+<div class="gates">
+
+<section class="gate" id="g1">
+  <h2><small>KAPI 1</small>Önce hedef, sonra araç</h2>
+  <p class="why">Üçünü de yazmadan taslak istenmez.</p>
+  <p class="sum" id="s1"></p>
+  <div class="body">
+    <label>Kime?<input type="text" id="kime" placeholder="Örnek: 7. sınıf, 28 öğrenci, İngilizce dersi; çoğu konuşmaya çekiniyor"></label>
+    <label>Neyi?<textarea id="neyi" rows="2" placeholder="Örnek: Simple Past ile geçen hafta sonunu anlatma; 15 dakikalık ikili konuşma etkinliği"></textarea></label>
+    <label>Neden?<textarea id="neden" rows="2" placeholder="Örnek: Kuralı biliyorlar ama konuşurken kullanamıyorlar; hata yapmaktan korkmadan konuşsunlar istiyorum"></textarea></label>
+    <label>Ne üretilecek?<select id="tur"><option value="sinif">Sınıfta uygulanacak etkinlik (konuşma, tahta, kâğıt)</option><option value="dijital">Yapay zekâya yaptırılacak dijital araç (simülasyon, oyun, etkileşimli sayfa)</option></select></label>
+    <p class="note" id="turnote" hidden>Bu seçimde taslak bir yapım yönergesi olur. Beş kapıdan geçince kopyalayıp yapay zekâ sohbetine verirsin; aracı o kurar.</p>
+    <div class="row"><button class="btn-m" id="draftBtn">Taslağı iste</button><span class="need" id="n1"></span></div>
+  </div>
+</section>
+
+<section class="gate" id="g2">
+  <h2><small>KAPI 2</small>Taslak makineden, kalem sende</h2>
+  <p class="why">Taslağı olduğu gibi kabul edemezsin: en az bir şeyi kendin değiştir ya da değiştirt.</p>
+  <p class="sum" id="s2"></p>
+  <div class="body">
+    <p class="note">Sağdaki kâğıtta doğrudan yazabilir, silebilir, kısaltabilirsin.</p>
+    <label>Ya da ne değişsin, söyle<input type="text" id="revise" placeholder="Örnek: ikinci adımı çıkar, yerine ısınma sorusu koy"></label>
+    <div class="row"><button class="btn-m" id="reviseBtn">Bu isteğe göre değiştir</button><button class="btn-h" id="next2">Kalemi kullandım, ilerle</button></div>
+    <span class="need" id="n2"></span>
+  </div>
+</section>
+
+<section class="gate" id="g3">
+  <h2><small>KAPI 3</small>Akıcı olan her şeyi doğrula</h2>
+  <p class="why">Araç doğrulamaz; yalnızca neye bakman gerektiğini listeler. Her satıra sen karar verirsin.</p>
+  <p class="sum" id="s3"></p>
+  <div class="body">
+    <ul class="claims" id="claims"></ul>
+    <div class="row"><button class="btn-m" id="claimsBtn">Kontrol listesini çıkar</button><button class="btn-q" id="addClaim">Kendi maddeni ekle</button></div>
+    <div class="row"><button class="btn-h" id="next3">Hepsine baktım, ilerle</button><span class="need" id="n3"></span></div>
+  </div>
+</section>
+
+<section class="gate" id="g4">
+  <h2><small>KAPI 4</small>Kullandığını söyle</h2>
+  <p class="why">Açıklık ve kişisel veri. MEB'in etik beyan sistemi (YAZEK) öğrenciyle kullanımda beyan ister.</p>
+  <p class="sum" id="s4"></p>
+  <div class="body">
+    <label class="check"><input type="checkbox" id="y1">Öğrenciler bu etkinlikte yapay zekâ aracını kendileri kullanacak ya da derste birlikte kullanacağız.</label>
+    <label class="check"><input type="checkbox" id="y2">Öğrencilerin ödevini, sesini, notunu ya da başka bir verisini yapay zekâya işleteceğim.</label>
+    <label class="check"><input type="checkbox" id="y3">Yapay zekâyı ölçme, değerlendirme ya da gruplama için kullanacağım.</label>
+    <label class="check"><input type="checkbox" id="y0">Hiçbiri. Yalnızca ders hazırlığım için kullandım.</label>
+    <div class="callout" id="yazek" hidden></div>
+    <label class="check"><input type="checkbox" id="priv">Bu araca hiçbir öğrencinin adını, fotoğrafını ya da notunu yazmadım.</label>
+    <label>Materyalin altına eklenecek not<input type="text" id="labelTxt" value="Bu materyal yapay zekâ desteğiyle hazırlanmış; öğretmen tarafından düzenlenmiş ve kontrol edilmiştir."></label>
+    <div class="row"><button class="btn-h" id="next4">Notu ekle, ilerle</button><span class="need" id="n4"></span></div>
+  </div>
+</section>
+
+<section class="gate" id="g5">
+  <h2><small>KAPI 5</small>Öğrencinin düşünmesini devretme</h2>
+  <p class="why">Materyal cevabı vermemeli; öğrenciyi düşündürmeli.</p>
+  <p class="sum" id="s5"></p>
+  <div class="body">
+    <label>Öğrenci burada neyi kendisi düşünecek?<textarea id="think" rows="2" placeholder="Örnek: Cümleyi kendisi kuracak; hatasını arkadaşının sorusundan kendisi fark edecek"></textarea></label>
+    <div class="row"><button class="btn-m" id="hintBtn">Cevap vereni ipucu verene çevir</button><button class="btn-h" id="finish">Bitir</button></div>
+    <label class="check"><input type="checkbox" id="already">Materyal zaten cevap vermiyor, ipucu veriyor; değiştirmeden bitireceğim.</label>
+    <span class="need" id="n5"></span>
+  </div>
+</section>
+
+<section class="gate" id="g6" hidden>
+  <h2><small>SÜREÇ KAYDI</small>Beş kapıdan geçtin</h2>
+  <ul class="record" id="record"></ul>
+  <div class="row" style="margin-top:14px"><button class="btn-h" id="toPost">Devam et</button><button class="btn-q" id="copyAll">Materyali kopyala</button><span class="note" id="copied"></span></div>
+</section>
+
+</div>
+
+<aside class="paper">
+  <h2 id="ptitle">Materyal</h2>
+  <span class="state" id="pstate" aria-live="polite">Taslak burada görünecek. Önce hedefini yaz.</span>
+  <textarea id="paper" readonly aria-label="Materyal metni"></textarea>
+  <div class="row"><button class="btn-q" id="stopBtn" hidden>Durdur</button><span class="err" id="perr"></span></div>
+</aside>
+</div>
+</div>
+
+<!-- ADIM 5 · Son istek (araçsız) -->
+<section class="card" id="ph4" hidden>
+  <h2>Bir istek daha, bu kez araçsız</h2>
+  <p>Şimdi <b>başka bir konu</b> düşün; az önce çalıştığından farklı olsun. Araç yanında olmasaydı, yapay zekâya o konuda bir etkinlik ya da materyal hazırlatmak için <b>ne yazardın?</b></p>
+  <p class="note">Bu isteği de yapay zekâya göndermene gerek yok; yalnızca yaz.</p>
+  <label>İsteğin<textarea id="last" rows="6" maxlength="2000"></textarea></label>
+  <div class="row"><button class="btn-h" id="lastNext">Devam</button><span class="need" id="need4"></span></div>
+</section>
+
+<!-- ADIM 6 · Son sorular -->
+<section class="card" id="ph5" hidden>
+  <h2>Altı kısa soru daha</h2>
+  <p class="note">Bunlar baştakilerden farklı sorular. Yine sana en doğru geleni işaretle.</p>
+  <div id="postBox"></div>
+  <div class="row"><button class="btn-h" id="postNext">Devam</button><span class="need" id="postNeed"></span></div>
+</section>
+
+<!-- ADIM 7 · Görüş -->
+<section class="card" id="ph6" hidden>
+  <h2>Görüşlerin</h2>
+  <p class="note">1 = Hiç katılmıyorum, 5 = Tamamen katılıyorum. Olumsuz görüşlerin de aracı düzeltmeme yarar.</p>
+  <div id="lkBox"></div>
+  <div id="opBox"></div>
+  <div class="row"><button class="btn-h" id="lkNext">Bitir</button><span class="need" id="lkNeed"></span></div>
+</section>
+
+<!-- ADIM 8 · Sonuç -->
+<section class="card" id="ph7" hidden>
+  <h2>Teşekkürler</h2>
+  <p class="scores" id="scores"></p>
+  <p id="sumNote">Aşağıdaki kaydı bana gönderirsen deneme tamamlanır. İçinde adın yok; göndermeden önce okuyabilir, istediğin satırı silebilirsin.</p>
+  <textarea id="sumText" rows="12" aria-label="Deneme kaydı"></textarea>
+  <div class="row"><button class="btn-h" id="sumSend" hidden>Kaydı gönder</button><button class="btn-h" id="sumCopy">Kaydı kopyala</button><button class="btn-q" id="sumShare" hidden>Paylaş</button><a class="btn btn-q" id="sumWa" target="_blank" rel="noopener" hidden>WhatsApp ile gönder</a><button class="btn-q" id="sumDl">Dosya olarak indir</button><span class="need ok" id="sumMsg" aria-live="polite"></span></div>
+  <details id="debrief"><summary>Soruların cevapları ve gerekçeleri</summary><div id="keyBox"></div></details>
+  <div class="row"><button class="btn-q" id="matCopy">Hazırladığın materyali kopyala</button></div>
+</section>
+
+<footer><span id="footNote">Bu sayfa hiçbir yere veri göndermez. Yazdıkların yalnızca bu cihazda tutulur.</span><button class="btn-q" id="wipe">Denemeyi sıfırla</button></footer>
+</div>
+
+<dialog id="relay">
+  <h2>Makinenin işi</h2>
+  <p class="rnote"><b>1.</b> Bu isteği kopyala ve kullandığın yapay zekâ sohbetine yapıştır.</p>
+  <textarea id="rPrompt" readonly rows="6" aria-label="İstek metni"></textarea>
+  <div class="row"><button class="btn-m" id="rCopy">İsteği kopyala</button><a class="rlink" href="https://claude.ai/new" target="_blank" rel="noopener">Claude’u yeni sekmede aç</a><span class="need ok" id="rCopied"></span></div>
+  <p class="rnote"><b>2.</b> Gelen cevabı buraya yapıştır.</p>
+  <textarea id="rAns" rows="7" aria-label="Yapay zekânın cevabı" placeholder="Cevabı buraya yapıştır"></textarea>
+  <div class="row"><button class="btn-h" id="rOk">Cevabı al, devam et</button><button class="btn-q" id="rCancel">Vazgeç</button><span class="need" id="rErr"></span></div>
+  <p class="note">Başka uygulamaya geçince sayfa yenilenirse yazdıkların kaybolmaz; aynı düğmeye yeniden basıp cevabı yapıştır.</p>
+</dialog>
+
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var KEY='bka-deneme-v1',VER='deneme-1';
+/* Yanıt toplama adresi. Boşken sayfa hiçbir yere veri göndermez; kayıt kopyalanarak iletilir.
+   Doluyken (Google Apps Script web uygulaması adresi) katılımcı en sonda "Kaydı gönder"e basarsa kayıt o adrese gider. */
+var SEND_URL='';
+
+/* ---------- Ölçme içeriği ----------
+   İki eşdeğer form (A, B): her formda altı durum sorusu. İlk beşi beş kurala, altıncısı
+   "iyi görünen ile öğrenilen aynı şey değildir" fikrine karşılık gelir. a = doğru seçeneğin sırası (0'dan). */
+var KURAL=['Önce hedef, sonra araç','Taslak makineden, kalem sende','Akıcı olan her şeyi doğrula','Kullandığını söyle','Öğrencinin düşünmesini devretme','Görünen ile öğrenilen'];
+var WHY=[
+ 'Hedef ve bağlam yazılmayan istek genel ve yüzeysel bir çıktı getirir. Kime, neyi, neden: önce bunlar yazılır.',
+ 'Çıktı ilk sürümdür. Ayıklamak, kısaltmak ve sınıfa uyarlamak öğretmenin işidir; hiçbir plan geldiği gibi kullanılmamalı.',
+ 'Yapay zekâ yanlış ya da var olmayan bir bilgiyi de aynı akıcılıkla yazar. Doğrulamayı araç değil sen yaparsın; kaynağın aslına bakılır.',
+ 'Kişisel veri araca yüklenmez. Yapay zekâ kullanımı açıkça belirtilir; öğrenciyle ya da öğrenci verisiyle kullanım beyan edilir (MEB okullarında YAZEK).',
+ 'Cevabı hazır veren düzende öğrenci düşünmeyi araca bırakabilir. Önce öğrenci dener; araç cevap yerine ipucu verir.',
+ 'Araç varken görülen başarı ya da beğeni, öğrenildiğini göstermez. Öğrenme, öğrencinin kendi başına ne yapabildiğine bakılarak anlaşılır.'];
+var FORMS={
+A:[
+ {q:'Yarınki dersin için yapay zekâdan bir etkinlik isteyeceksin. İlk olarak ne yaparsın?',a:1,o:[
+  'Aracı açar, “7. sınıflar için eğlenceli bir etkinlik yaz” derim.',
+  'Kime, neyi ve neden öğreteceğimi yazar, sonra bunları isteğime koyarım.',
+  'Önce en yeni ve en güçlü aracın hangisi olduğunu araştırırım.',
+  'Aynı isteği birkaç araca yazar, en uzun cevabı seçerim.']},
+ {q:'Yapay zekâ istediğin çalışma kâğıdını verdi; eksiksiz görünüyor. Derse az kaldı. En doğru tutum hangisi?',a:2,o:[
+  'Eksiksiz göründüğüne göre olduğu gibi çoğaltırım.',
+  'Yazı tipini ve renkleri düzeltirim; içeriğe dokunmam.',
+  'İlk sürüm sayarım: baştan sona okur, sınıfıma uymayan yerleri değiştiririm.',
+  'Aynı kâğıdı başka bir araca da yazdırır, uzun olanı kullanırım.']},
+ {q:'Yapay zekâ, yazdığı okuma metninin altına yazar adı, yıl ve dergi adıyla üç kaynak ekledi. Kaynaklar düzgün ve inandırıcı görünüyor. Ne yaparsın?',a:0,o:[
+  'Her kaynağı kendim ararım; aslını bulamadığımı metinden çıkarırım.',
+  'Biçimleri doğru olduğuna göre güvenilirdir; aynen bırakırım.',
+  'Araca “Bu kaynaklar gerçek mi?” diye sorarım; “evet” derse bırakırım.',
+  'Kaynak listesini silerim, metindeki bilgilere dokunmam.']},
+ {q:'Öğrencilerinin kompozisyonlarını adları ve numaralarıyla birlikte bir yapay zekâ aracına yükleyip geri bildirim yazdırmayı düşünüyorsun. En doğrusu hangisi?',a:3,o:[
+  'Adlarıyla yüklerim; geri bildirim kişiye özel olsun, zaman da kazanırım.',
+  'Yüklerim ama kimseye söylemem; sonucu zaten ben kontrol ediyorum, sorun olmaz.',
+  'Yalnızca başarılı öğrencilerin kâğıtlarını yüklerim; onlar sorun etmez.',
+  'Ad ve numaraları çıkarır, okulumun kurallarına uyar, kullandığımı söylerim.']},
+ {q:'Öğrencilerin problem çözerken kullanacağı yapay zekâ destekli bir çalışma hazırlıyorsun. Hangisi öğrenmeyi daha çok destekler?',a:1,o:[
+  'Öğrenci takılınca doğru cevabı ve çözümün bütün adımlarını hemen gösteren bir düzen.',
+  'Önce öğrenciye denettiren, takılınca cevap yerine ipucu veren bir düzen.',
+  'Soruları öğrencinin yerine çözüp özetini çıkaran bir düzen.',
+  'Kim daha hızlı bitirirse ona daha çok puan veren bir düzen.']},
+ {q:'Yapay zekâ destekli alıştırmalarda öğrencilerinin puanları belirgin biçimde yükseldi. Bundan ne sonuç çıkarırsın?',a:2,o:[
+  'Puan arttığına göre konuyu öğrendiler; yeni konuya geçebilirim.',
+  'Bu aracı artık her derste ve her konuda kullanmalıyım.',
+  'Bu yetmez; araç olmadan ne yapabildiklerine de bakarım.',
+  'Ayrıca sınav yapmama gerek kalmadı; bu puanlar yeterli kanıt.']}],
+B:[
+ {q:'Bir meslektaşın, yapay zekâdan aldığı ders planının yüzeysel kaldığından yakınıyor. Yazdığı istek şu: “Hücre konusunda bir ders planı yaz.” İlk önerin ne olur?',a:2,o:[
+  'Ücretli ve daha güçlü bir yapay zekâ aracına geçmesini öneririm.',
+  'Aynı isteği birkaç kez yeniden gönderip en iyisini seçmesini öneririm.',
+  'İsteğine sınıfını, kazanımı ve dersin amacını yazmasını öneririm.',
+  'İsteği İngilizce yazmasını öneririm; araçlar o dilde daha iyi çalışır.']},
+ {q:'Yapay zekânın verdiği plan 40 dakikalık ders için dokuz etkinlik öneriyor; hepsi makul görünüyor. Ne yaparsın?',a:0,o:[
+  'Hedefime uyan bir ikisini seçer, süreyi sınıfıma göre yeniden kurarım.',
+  'Hepsini sırayla uygulamaya çalışırım; plan böyle geldi, bir bildiği vardır.',
+  'Araçtan planı daha ayrıntılı yazmasını, her etkinliğe süre vermesini isterim.',
+  'Planı öğrencilere gösterir, hangisini isterlerse onu yaparım.']},
+ {q:'Yapay zekânın yazdığı konu özetinde bir olayın yılı ve bir kişinin adı geçiyor. Metin akıcı ve kendinden emin. Ne yaparsın?',a:3,o:[
+  'Bu kadar akıcı ve tutarlı yazıldığına göre doğrudur.',
+  'Aynı soruyu araca bir kez daha sorarım; aynı cevabı verirse doğru kabul ederim.',
+  'Öğrencilerden biri fark ederse derste düzeltiriz.',
+  'Yılı ve adı ders kitabından ya da güvenilir bir kaynaktan kontrol eder, sonra kullanırım.']},
+ {q:'Yapay zekâyla ürettiğin bir görseli ve çalışma kâğıdını sınıfta kullanacaksın. En doğrusu hangisi?',a:1,o:[
+  'Kendi hazırladığım izlenimini vermek için yapay zekâ kullandığımı belirtmem.',
+  'Altına yapay zekâ desteğiyle hazırlandığını ve kontrol ettiğimi yazarım.',
+  'Yalnızca soran olursa söylerim; sormayana söylemek gerekmez.',
+  'Görseldeki yapay zekâ izlerini siler, anlaşılmamasını sağlarım.']},
+ {q:'Yapay zekâ ödev için bir çalışma kâğıdı üretti; her sorunun hemen altında cevabı da yazıyor. Öğrenciye vermeden önce ne yaparsın?',a:2,o:[
+  'Hiçbir şey yapmam; cevabı hemen görmek öğrenmeyi hızlandırır, zaman kazandırır.',
+  'Yazıları büyütür, renk ve görsel eklerim; içerik aynı kalır.',
+  'Cevapları sona alırım; öğrenci önce denesin, takılırsa ipucu görsün.',
+  'Soruları azaltırım; cevaplar yerinde kalır, ödev kısalır.']},
+ {q:'Yapay zekâyla hazırladığın sunum çok etkileyici oldu; öğrenciler de beğendi. Dersin işe yarayıp yaramadığını nasıl anlarsın?',a:0,o:[
+  'Ders sonunda öğrencilerin kendi başlarına ne yapabildiğine bakarım.',
+  'Beğendilerse ve derse katıldılarsa öğrenmişlerdir; ayrıca bakmam gerekmez.',
+  'Sunumun görsel kalitesine ve akıcılığına bakarım.',
+  'Yapay zekâya sunumun iyi olup olmadığını sorar, önerilerini uygularım.']}]};
+/* Görüş maddeleri: teknoloji kabul modelinin (TAM) üç boyutu + bir ters madde. */
+var LIK=[
+ ['Kullanışlılık','Bu araç, yapay zekâyla materyal hazırlarken daha dikkatli davranmamı sağladı.'],
+ ['Kullanışlılık','Araçla hazırladığım materyal, ilk yazdığım istekle alacağımdan daha kullanışlı oldu.'],
+ ['Kullanım kolaylığı','Aracı kullanmayı öğrenmek kolaydı.'],
+ ['Kullanım kolaylığı','Her kapıda ne yapmam gerektiği açıktı.'],
+ ['Kullanım niyeti','Bu aracı kendi ders hazırlığımda kullanmayı düşünürüm.'],
+ ['Kullanım niyeti','Aracı bir meslektaşıma öneririm.'],
+ ['Maliyet (ters)','Kapılar işimi gereğinden fazla uzattı.']];
+var OPEN=['En çok hangi kapı işine yaradı? Neden?','Hangi kapıda zorlandın ya da hangisini gereksiz buldun?','Yapay zekâyla materyal hazırlarken bundan sonra neyi farklı yaparsın?'];
+var NAMES=['Başlangıç','İlk istek','Ön sorular','Araç','Son istek','Son sorular','Görüşlerin','Sonuç'],NP=NAMES.length;
+var KARAR={dogru:'Baktım, doğru',duzelt:'Yanlıştı, düzelttim',cikar:'Emin olamadım, metinden çıkardım'};
+
+/* ---------- Durum ---------- */
+function freshT(){return {phase:0,code:'',brans:'',kidem:'',sik:'',onay:false,order:Math.random()<.5?'AB':'BA',pre:[],post:[],first:'',last:'',sent:false,lk:[],open:['','',''],t:{}};}
+function freshS(){return {step:1,machine:'',first:'',revisions:0,revs:[],claims:[],hinted:false,label:false,asks:0,cancels:0,sum:{},rows:[],gt:{},pmsg:''};}
+var T=freshT(),S=freshS();
+var FIDS=['kime','neyi','neden','tur','revise','y1','y2','y3','y0','priv','labelTxt','think','already'];
+var sample=null,ctl=null,busy=false,turTouched=false;
+var paper=$('paper'),pstate=$('pstate'),perr=$('perr');
+
+function snap(){var f={};FIDS.forEach(function(id){var e=$(id);f[id]=e.type==='checkbox'?e.checked:e.value;});return f;}
+var dead=false;
+function save(){if(dead)return;try{localStorage.setItem(KEY,JSON.stringify({T:T,S:S,f:snap(),paper:paper.value,tt:turTouched}));}catch(e){}}
+function load(){var d=null;try{d=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+  if(!d||!d.T||!d.S)return;
+  var t0=freshT(),s0=freshS(),k;for(k in t0)if(!(k in d.T))d.T[k]=t0[k];for(k in s0)if(!(k in d.S))d.S[k]=s0[k];
+  T=d.T;S=d.S;turTouched=!!d.tt;
+  FIDS.forEach(function(id){var e=$(id);if(d.f&&id in d.f){if(e.type==='checkbox')e.checked=!!d.f[id];else e.value=d.f[id];}});
+  paper.value=d.paper||'';}
+function push(){$('code').value=T.code;$('brans').value=T.brans;$('kidem').value=T.kidem;$('sik').value=T.sik;$('onay').checked=T.onay;$('first').value=T.first;$('last').value=T.last;}
+function pull(){T.code=$('code').value.trim();T.brans=$('brans').value.trim();T.kidem=$('kidem').value;T.sik=$('sik').value;T.onay=$('onay').checked;T.first=$('first').value;T.last=$('last').value;
+  OPEN.forEach(function(_,i){var e=$('op'+i);if(e)T.open[i]=e.value;});}
+
+function clean(t){return String(t).replace(/\*\*/g,'').replace(/^#{1,6}\s*/gm,'').replace(/^\s*[*•]\s+/gm,'- ');}
+function diff(a,b){var n=Math.min(a.length,b.length),p=0,s=0;while(p<n&&a[p]===b[p])p++;while(s<n-p&&a[a.length-1-s]===b[b.length-1-s])s++;return Math.max(a.length,b.length)-p-s;}
+function words(t){return (String(t||'').trim().match(/\S+/g)||[]).length;}
+function mins(a,b){return (a&&b)?String(Math.round((b-a)/6000)/10).replace('.',','):'-';}
+
+/* ---------- Adımlar arası geçiş ---------- */
+function go(n){T.phase=n;if(!T.t[n])T.t[n]=Date.now();show();save();window.scrollTo(0,0);}
+function show(){
+  for(var i=0;i<NP;i++)$('ph'+i).hidden=T.phase!==i;
+  $('stage').textContent='Adım '+(T.phase+1)+' / '+NP+' · '+NAMES[T.phase];
+  $('barfill').style.width=((T.phase+1)/NP*100)+'%';
+  if(T.phase===2)drawTest('pre');
+  if(T.phase===3){$('firstEcho').textContent='İlk yazdığın istek: «'+T.first.trim()+'» Şimdi aynı konu için kapılardan sırayla geç.';refresh();}
+  if(T.phase===5)drawTest('post');
+  if(T.phase===6)drawLik();
+  if(T.phase===7)drawSum();
+  gatePhase();}
+function gatePhase(){
+  var ok0=T.code.length>=2&&T.brans.length>=2&&!!T.kidem&&!!T.sik&&T.onay;
+  $('startBtn').disabled=!ok0;
+  $('need0').textContent=ok0?'':!T.onay?'Önce bilgilendirmeyi onayla.':'Kod, branş, yıl ve kullanım sıklığı dolu olmalı.';
+  var ok2=words(T.first)>=4;$('firstNext').disabled=!ok2;$('need2').textContent=ok2?'':'İsteğini yaz; kısa da olabilir.';
+  var ok4=words(T.last)>=4;$('lastNext').disabled=!ok4;$('need4').textContent=ok4?'':'İsteğini yaz; kısa da olabilir.';}
+/* Form sırası koda bağlıdır: sonu tek sayı olan kod (T01, T03, T05) A→B, çift olan (T02, T04) B→A alır; sayısız kodda rastgeledir. */
+function orderFor(code){var m=/(\d+)\s*$/.exec(code||'');return m?(parseInt(m[1],10)%2?'AB':'BA'):(Math.random()<.5?'AB':'BA');}
+$('startBtn').onclick=function(){T.order=orderFor(T.code);go(1);};
+$('firstNext').onclick=function(){go(2);};
+$('preNext').onclick=function(){go(3);};
+$('toPost').onclick=function(){go(4);};
+$('lastNext').onclick=function(){go(5);};
+$('postNext').onclick=function(){go(6);};
+$('lkNext').onclick=function(){pull();go(7);};
+$('wipe').onclick=function(){if(confirm('Bu cihazdaki bütün yanıtların silinecek ve deneme baştan başlayacak. Emin misin?')){dead=true;try{localStorage.removeItem(KEY);}catch(e){}location.reload();}};
+
+/* ---------- Ön ve son sorular ---------- */
+function formOf(w){return FORMS[T.order.charAt(w==='pre'?0:1)];}
+function drawTest(w){var form=formOf(w),box=$(w+'Box');box.textContent='';
+  form.forEach(function(it,i){var d=document.createElement('div');d.className='q';
+    var p=document.createElement('p');p.textContent=(i+1)+'. '+it.q;d.append(p);
+    it.o.forEach(function(o,j){var b=document.createElement('button');b.type='button';b.className='opt';b.textContent='ABCD'.charAt(j)+') '+o;
+      b.onclick=function(){T[w][i]=j;markTest(w);save();};d.append(b);});
+    box.append(d);});
+  markTest(w);}
+function markTest(w){var form=formOf(w),qs=$(w+'Box').children,done=true;
+  form.forEach(function(_,i){var bs=qs[i].querySelectorAll('button');if(T[w][i]==null)done=false;
+    for(var j=0;j<bs.length;j++){var on=T[w][i]===j;bs[j].classList.toggle('on',on);bs[j].setAttribute('aria-pressed',on?'true':'false');}});
+  $(w+'Next').disabled=!done;$(w+'Need').textContent=done?'':'Altı sorunun hepsini işaretle.';}
+function score(w){var f=formOf(w);return f.filter(function(it,i){return T[w][i]===it.a;}).length;}
+function letters(w){var f=formOf(w);return [0,1,2,3,4,5].map(function(i){return T[w][i]==null?'-':'ABCD'.charAt(T[w][i])+(T[w][i]===f[i].a?'✓':'✗');}).join(' ');}
+
+/* ---------- Görüş formu ---------- */
+function drawLik(){var box=$('lkBox');box.textContent='';
+  LIK.forEach(function(x,i){var d=document.createElement('div');d.className='q';
+    var p=document.createElement('p');p.textContent=(i+1)+'. '+x[1];d.append(p);
+    var g=document.createElement('div');g.className='lk';g.setAttribute('role','group');g.setAttribute('aria-label',x[1]);
+    for(var v=1;v<=5;v++)(function(v){var b=document.createElement('button');b.type='button';b.textContent=v;
+      b.onclick=function(){T.lk[i]=v;markLik();save();};g.append(b);})(v);
+    d.append(g);var e=document.createElement('div');e.className='ends';var a=document.createElement('span');a.textContent='Hiç katılmıyorum';var z=document.createElement('span');z.textContent='Tamamen katılıyorum';e.append(a,z);d.append(e);
+    box.append(d);});
+  var ob=$('opBox');ob.textContent='';
+  OPEN.forEach(function(q,i){var d=document.createElement('div');d.className='q';var l=document.createElement('label');l.textContent=q;
+    var t=document.createElement('textarea');t.id='op'+i;t.rows=3;t.maxLength=800;t.value=T.open[i]||'';l.append(t);d.append(l);ob.append(d);});
+  markLik();}
+function markLik(){var gs=$('lkBox').querySelectorAll('.lk'),done=true;
+  LIK.forEach(function(_,i){if(!T.lk[i])done=false;var bs=gs[i].children;
+    for(var j=0;j<bs.length;j++){var on=T.lk[i]===j+1;bs[j].classList.toggle('on',on);bs[j].setAttribute('aria-pressed',on?'true':'false');}});
+  $('lkNext').disabled=!done;$('lkNeed').textContent=done?'':'Yedi maddenin hepsini işaretle; açık sorular isteğe bağlı.';}
+
+/* ---------- Sonuç ---------- */
+function sumText(){var L=[];
+  L.push('BEŞ KURAL ASİSTANI · DENEME KAYDI ('+VER+')');
+  L.push('Kod: '+T.code+' · Tarih: '+(T.t[1]?new Date(T.t[1]).toLocaleDateString('tr-TR'):'-'));
+  L.push('Branş: '+T.brans+' · Yıl: '+T.kidem+' · Ders hazırlığında yapay zekâ: '+T.sik);
+  L.push('Ön sorular (Form '+T.order.charAt(0)+'): '+score('pre')+'/6 ('+letters('pre')+')');
+  L.push('Son sorular (Form '+T.order.charAt(1)+'): '+score('post')+'/6 ('+letters('post')+')');
+  L.push('Soru sırası (iki formda aynı): 1 hedef · 2 kalem · 3 doğrulama · 4 açıklık · 5 düşünme · 6 görünen ile öğrenilen');
+  L.push('Süre (dk): ilk istek '+mins(T.t[1],T.t[2])+' · ön sorular '+mins(T.t[2],T.t[3])+' · araç '+mins(T.t[3],T.t[4])+' · son istek '+mins(T.t[4],T.t[5])+' · son sorular '+mins(T.t[5],T.t[6])+' · görüş '+mins(T.t[6],T.t[7])+' · toplam '+mins(T.t[1],T.t[7]));
+  L.push('Kapı süreleri (dk): 1: '+mins(T.t[3],S.gt[2])+' · 2: '+mins(S.gt[2],S.gt[3])+' · 3: '+mins(S.gt[3],S.gt[4])+' · 4: '+mins(S.gt[4],S.gt[5])+' · 5: '+mins(S.gt[5],S.gt[6]));
+  L.push('Makineye giden istek: '+S.asks+' · vazgeçilen: '+S.cancels);
+  L.push('','--- İLK İSTEK (araçsız) ---',T.first.trim());
+  L.push('','--- SON İSTEK (araçsız, başka konu) ---',(T.last||'').trim());
+  L.push('','--- KAPI 1 · HEDEF ---','Kime: '+$('kime').value.trim(),'Neyi: '+$('neyi').value.trim(),'Neden: '+$('neden').value.trim(),'Tür: '+(dij()?'dijital araç (yapım yönergesi)':'sınıf etkinliği'));
+  L.push('','--- SÜREÇ KAYDI ---');
+  S.rows.forEach(function(r){L.push(r[0]+': '+r[1]);});
+  if(S.revs.length)L.push('Makineye yaptırılan değişiklikler: '+S.revs.map(function(x){return '«'+x+'»';}).join('; '));
+  S.claims.forEach(function(c){if(c.ifade)L.push('- «'+c.ifade+'»'+(c.own?' (kendi maddesi)':'')+' → '+(KARAR[c.res]||'-'));});
+  L.push('İpucuna çevirme: '+(S.hinted?'makineye çevirtildi':$('already').checked?'zaten ipucu veriyor denildi':'-'));
+  L.push('İlk taslak '+words(S.first)+' kelime · son materyal '+words(paper.value)+' kelime');
+  L.push('','--- SON MATERYAL ---',paper.value.trim());
+  L.push('','--- GÖRÜŞ (1–5) ---');
+  LIK.forEach(function(x,i){L.push((i+1)+') '+x[1]+' → '+(T.lk[i]||'-'));});
+  L.push('','--- AÇIK UÇLU ---');
+  OPEN.forEach(function(q,i){L.push((i+1)+') '+q,'   '+((T.open[i]||'').trim()||'-'));});
+  return L.join('\n');}
+function drawSum(){var t=sumText();$('sumText').value=t;
+  var on=!!SEND_URL;$('sumSend').hidden=!on;$('sumText').readOnly=on;
+  if(on){$('sumCopy').className='btn-q';if(T.sent){$('sumSend').disabled=true;$('sumSend').textContent='Gönderildi';}}
+  $('scores').textContent='Ön sorular '+score('pre')+'/6 → Son sorular '+score('post')+'/6';
+  $('sumShare').hidden=!navigator.share;
+  var enc=encodeURIComponent(t);$('sumWa').hidden=enc.length>6000;$('sumWa').href='https://wa.me/?text='+enc;
+  var kb=$('keyBox');kb.textContent='';
+  ['pre','post'].forEach(function(w){var f=formOf(w),h=document.createElement('p');h.className='key';var hb=document.createElement('strong');hb.textContent=(w==='pre'?'Ön sorular':'Son sorular');h.append(hb);kb.append(h);
+    f.forEach(function(it,i){var d=document.createElement('div');d.className='key';
+      var q=document.createElement('span');q.textContent=(i+1)+'. '+it.q;
+      var a=document.createElement('b');a.textContent='Doğru: '+'ABCD'.charAt(it.a)+') '+it.o[it.a];
+      var y=document.createElement('i');y.textContent='Senin cevabın: '+(T[w][i]==null?'-':'ABCD'.charAt(T[w][i]))+(T[w][i]===it.a?' ✓':'');
+      var r=document.createElement('i');r.textContent='Kural: '+KURAL[i]+'. '+WHY[i];
+      d.append(q,a,y,r);kb.append(d);});});}
+function copyText(text,msgEl,fallbackEl){(navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(function(){msgEl.textContent='Kopyalandı.';},function(){if(fallbackEl){fallbackEl.focus();fallbackEl.select();}msgEl.textContent='Kopyalanamadı; metni seçtim, Ctrl/Cmd+C ile al.';});}
+$('sumCopy').onclick=function(){$('sumMsg').className='need ok';copyText($('sumText').value,$('sumMsg'),$('sumText'));};
+function mn(a,b){return (a&&b)?Math.round((b-a)/6000)/10:'';}
+function payload(){var any=$('y1').checked||$('y2').checked||$('y3').checked;
+  var o={surum:VER,kod:T.code,tarih:T.t[1]?new Date(T.t[1]).toISOString():'',brans:T.brans,yil:T.kidem,sik:T.sik,formSirasi:T.order,
+    onPuan:score('pre'),sonPuan:score('post'),onCevap:letters('pre'),sonCevap:letters('post'),
+    ilkIstek:T.first.trim(),sonIstek:(T.last||'').trim(),kime:$('kime').value.trim(),neyi:$('neyi').value.trim(),neden:$('neden').value.trim(),tur:dij()?'dijital araç':'sınıf etkinliği',
+    kalem:(S.sum[2]||'').replace(/^Kalem sende: /,''),dogrulama:(S.sum[3]||'').replace(/^Doğrulama: /,''),ifadeSayisi:S.claims.length,
+    duzeltme:S.claims.filter(function(c){return c.res==='duzelt';}).length,cikarma:S.claims.filter(function(c){return c.res==='cikar';}).length,
+    kullanim:any?'öğrenciyle':'yalnız hazırlık',dusunme:$('think').value.trim(),ipucu:S.hinted?'makineye çevirtildi':$('already').checked?'zaten ipucu veriyor':'',
+    makineIstek:S.asks,vazgecilen:S.cancels,ilkTaslakKelime:words(S.first),sonMateryalKelime:words(paper.value),
+    sureIlkIstek:mn(T.t[1],T.t[2]),sureOnSorular:mn(T.t[2],T.t[3]),sureArac:mn(T.t[3],T.t[4]),sureSonIstek:mn(T.t[4],T.t[5]),sureSonSorular:mn(T.t[5],T.t[6]),sureGorus:mn(T.t[6],T.t[7]),sureToplam:mn(T.t[1],T.t[7]),
+    sonMateryal:paper.value.trim(),kayit:$('sumText').value};
+  LIK.forEach(function(_,i){o['g'+(i+1)]=T.lk[i]||'';});OPEN.forEach(function(_,i){o['a'+(i+1)]=(T.open[i]||'').trim();});
+  return o;}
+$('sumSend').onclick=function(){var b=$('sumSend'),m=$('sumMsg');b.disabled=true;m.className='need';m.textContent='Gönderiliyor…';
+  fetch(SEND_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload())})
+   .then(function(r){return r.json();}).then(function(j){if(!j||!j.ok)throw 0;T.sent=true;save();m.className='need ok';m.textContent='Gönderildi. Teşekkürler, sayfayı kapatabilirsin.';b.textContent='Gönderildi';})
+   .catch(function(){b.disabled=false;m.className='need';m.textContent='Gönderilemedi. İnternetini denetleyip yeniden dene ya da kaydı kopyalayıp bana ilet.';});};
+$('sumShare').onclick=function(){navigator.share({text:$('sumText').value}).catch(function(){});};
+$('sumDl').onclick=function(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('sumText').value],{type:'text/plain;charset=utf-8'}));
+  a.download='bes-kural-deneme-'+(T.code.replace(/[^\wçğıöşüÇĞİÖŞÜ-]+/g,'')||'kayit')+'.txt';document.body.append(a);a.click();a.remove();$('sumMsg').textContent='Dosya indirildi.';};
+$('sumText').oninput=function(){var enc=encodeURIComponent($('sumText').value);$('sumWa').hidden=enc.length>6000;$('sumWa').href='https://wa.me/?text='+enc;};
+$('matCopy').onclick=function(){copyText(paper.value,$('sumMsg'),null);};
+
+/* ---------- Araç: beş kapı ---------- */
+function setP(m){pstate.textContent=m;S.pmsg=m;}
+function stepTo(n){S.step=n;if(!S.gt[n])S.gt[n]=Date.now();}
+function say(e){perr.textContent=e&&e.code==='cancelled'?'':(e&&e.msg)||'Bir sorun oldu. Yeniden dene.';}
+function dij(){return $('tur').value==='dijital';}
+var DIJ='Bir öğretmen, bir yapay zekâ asistanına tek sayfalık, tarayıcıda çalışan etkileşimli bir öğrenme aracı yaptıracak. Senin işin aracı yazmak DEĞİL; öğretmenin yapay zekâya yapıştıracağı YAPIM YÖNERGESİNİN taslağını yazmak.\n'
+ +'Kurallar: en fazla 230 kelime. Düz metin; yıldız, diyez, tablo kullanma. Kâğıt, makas, kutu gibi fiziksel malzeme önerme; her şey ekranda olsun. '
+ +'İlk satır aracın adı olsun. Sonra şu başlıkları sırayla kullan ve her birini doldur: AMAÇ; KULLANICI; EKRANDA NE OLACAK (kaydırıcı, düğme gibi kontroller ve görsel alan); ÖĞRENCİ NE YAPACAK (numaralı adımlar); '
+ +'DOĞRU OLMASI GEREKEN BİLGİLER (aracın dayanacağı kuralları, formülleri ve sayısal değerleri açıkça yaz); SINIRLAR (Türkçe arayüz, kişisel veri istemez, telefonda ve projeksiyonda çalışır, internet gerektirmez). Yalnızca yönergeyi yaz.\n\n';
+function HINT_DIJ(b){return 'Aşağıdaki metin, bir öğretmenin yapay zekâya etkileşimli bir öğrenme aracı yaptırmak için vereceği yapım yönergesidir. Yönergeyi, üretilecek araç öğrencinin düşünmesini elinden almayacak biçimde değiştir: '
+ +'araç sonucu hemen göstermesin; önce öğrenciye tahmin ettirsin, sonra göstersin; yanlışta cevabı değil ipucunu versin; sonunda öğrenciden kendi cümlesiyle bir açıklama istesin. '
+ +'Öğretmenin öğrenciden beklediği düşünme: «'+$('think').value.trim()+'». Başlıkları, doğru olması gereken bilgileri, öğretmenin yaptığı düzeltmeleri ve son satırdaki not isteğini koru. Uzunluğu belirgin biçimde artırma. Düz metin yaz; yıldız, diyez kullanma. Yalnızca yönergeyi yaz.\n\nYÖNERGE:\n'+b;}
+
+function setBusy(on,msg){busy=on;$('stopBtn').hidden=!on;if(msg!=null)setP(msg);refresh();}
+async function ask(prompt){perr.textContent='';
+  try{var r=await sample(prompt);return clean(r.text);}catch(e){say(e);return null;}}
+
+function refresh(){
+  $('ptitle').textContent=dij()?'Yapım yönergesi (yapay zekâya verilecek)':'Materyal';$('turnote').hidden=!dij();
+  [1,2,3,4,5].forEach(function(i){var g=$('g'+i),li=$('steps').children[i-1];
+    g.classList.toggle('locked',S.step<i);g.classList.toggle('now',S.step===i);g.classList.toggle('done',S.step>i);
+    li.classList.toggle('now',S.step===i);li.classList.toggle('done',S.step>i);$('s'+i).textContent=S.sum[i]||'';});
+  $('g6').hidden=S.step<6;
+  paper.readOnly=S.step<2||busy;
+  // Kapı 1
+  var ok1=$('kime').value.trim().length>=8&&$('neyi').value.trim().length>=10&&$('neden').value.trim().length>=10;
+  $('draftBtn').disabled=busy||!ok1;
+  $('n1').textContent=ok1?'':'Kime, neyi ve neden: üçü de dolu olmalı.';
+  // Kapı 2
+  var d=diff(S.machine,paper.value),touched=S.revisions>0||d>=10;
+  $('reviseBtn').disabled=busy;
+  $('next2').disabled=busy||!touched||!paper.value.trim();
+  $('n2').className='need'+(touched?' ok':'');
+  $('n2').textContent=touched?kalem(d):'Henüz hiçbir şeyi değiştirmedin.';
+  // Kapı 3
+  var open=S.claims.filter(function(c){return !c.res;}).length;
+  $('claimsBtn').disabled=busy;
+  $('next3').disabled=busy||!S.claims.length||open>0;
+  $('n3').className='need'+(S.claims.length&&!open?' ok':'');
+  $('n3').textContent=!S.claims.length?'Önce kontrol listesi gerekli.':open?open+' satır karar bekliyor.':'Her satıra karar verdin.';
+  // Kapı 4
+  var any=$('y1').checked||$('y2').checked||$('y3').checked,none=$('y0').checked,answered=any||none;
+  var yz=$('yazek');yz.hidden=!answered;yz.className='callout'+(any?'':' calm');yz.textContent='';
+  if(any){yz.append('Bu kullanım için YAZEK’te etik beyan formu doldurman gerekir. Onay beklemezsin; beyan edip başlarsın. ');var a=document.createElement('a');a.href='https://yazek.meb.gov.tr/';a.target='_blank';a.rel='noopener';a.textContent='yazek.meb.gov.tr';yz.append(a);}
+  else if(none){yz.textContent='Ders hazırlığı ve materyal üretimi için YAZEK’te beyan gerekmez. Öğrenciyle kullanmaya karar verirsen gerekir.';}
+  var ok4=answered&&$('priv').checked&&$('labelTxt').value.trim().length>=10;
+  $('next4').disabled=busy||!ok4;
+  $('n4').textContent=ok4?'':!answered?'Nasıl kullanacağını işaretle.':!$('priv').checked?'Kişisel veri satırını onayla.':'Not satırı boş olamaz.';
+  // Kapı 5
+  var ok5=$('think').value.trim().length>=15&&(S.hinted||$('already').checked);
+  $('hintBtn').disabled=busy||$('think').value.trim().length<15;
+  $('finish').disabled=busy||!ok5;
+  $('n5').textContent=ok5?'':$('think').value.trim().length<15?'Önce öğrencinin neyi düşüneceğini yaz.':'Materyali çevirt ya da zaten ipucu verdiğini işaretle.';
+  $('copyAll').textContent=dij()?'Yönergeyi kopyala':'Materyali kopyala';
+}
+function kalem(d){return 'Kalem sende: '+(S.revisions?S.revisions+' kez değiştirttin':'')+(S.revisions&&d>=10?', ':'')+(d>=10?'elle '+d+' karakter değiştirdin':'')+'.';}
+
+// Kapı 1 -> taslak
+$('draftBtn').onclick=async function(){
+  var p='Bir öğretmenin asistanısın. Aşağıdaki hedefe göre kısa bir ders materyali TASLAĞI yaz.\n'
+   +'Kurallar: en fazla 200 kelime. Düz metin yaz; yıldız, diyez, tablo kullanma. İlk satır başlık, sonra numaralı adımlar. '
+   +'Yönergeler Türkçe olsun; ders bir yabancı dil dersiyse öğrencinin söyleyeceği örnekler o dilde olsun. '
+   +'İçinde en az iki somut bilgi, kural ya da örnek cümle bulunsun. Hiçbir öğrencinin kişisel bilgisini isteme. Yalnızca materyali yaz, açıklama ekleme.\n\n';
+  if(dij())p=DIJ;
+  p+='KİME: '+$('kime').value.trim()+'\nNEYİ: '+$('neyi').value.trim()+'\nNEDEN: '+$('neden').value.trim();
+  setBusy(true,'Makinenin taslağı bekleniyor…');
+  var t=await ask(p);busy=false;$('stopBtn').hidden=true;
+  if(t){S.machine=t;if(!S.first)S.first=t;paper.value=t;S.revisions=0;stepTo(2);
+    $('labelTxt').value=dij()?'Bu araç yapay zekâ ile üretilmiş; içeriği öğretmen tarafından kontrol edilmiştir.':'Bu materyal yapay zekâ desteğiyle hazırlanmış; öğretmen tarafından düzenlenmiş ve kontrol edilmiştir.';
+    S.sum[1]='Hedef: '+$('kime').value.trim().slice(0,70)+' · '+$('neyi').value.trim().slice(0,90);
+    setP('Taslak geldi. Şimdi kalem sende: bu kâğıdın üstünde yazabilirsin.');}
+  else setP('Taslak alınmadı. Hazır olunca yeniden iste.');
+  refresh();save();
+};
+
+// Kapı 2
+$('reviseBtn').onclick=async function(){var w=$('revise').value.trim();if(w.length<5){$('n2').textContent='Ne değişeceğini yaz.';return;}
+  var before=paper.value;
+  var p='Aşağıdaki ders materyalini öğretmenin isteğine göre değiştir. Yalnızca istenen değişikliği yap, geri kalanı koru. Düz metin yaz; yıldız, diyez kullanma. Yalnızca materyali yaz.\n\nÖĞRETMENİN İSTEĞİ: '+w+'\n\nMATERYAL:\n'+before;
+  setBusy(true,'Makinenin değiştirmesi bekleniyor…');var t=await ask(p);busy=false;$('stopBtn').hidden=true;
+  if(t){S.machine=t;paper.value=t;S.revisions++;S.revs.push(w);$('revise').value='';setP('Değişti. Beğenmediysen yine değiştir.');}else{paper.value=before;setP('Değiştirilmedi.');}
+  refresh();save();};
+$('next2').onclick=function(){S.sum[2]=kalem(diff(S.machine,paper.value));stepTo(3);refresh();save();getClaims();};
+
+// Kapı 3
+function drawClaims(){var ul=$('claims');ul.textContent='';
+  S.claims.forEach(function(c,i){var li=document.createElement('li');if(c.res)li.className='res';
+    if(c.own){var inp=document.createElement('input');inp.type='text';inp.id='own'+i;inp.placeholder='Kontrol edeceğin ifade';inp.value=c.ifade;inp.oninput=function(){c.ifade=inp.value;};li.append(inp);}
+    else{var q=document.createElement('q');q.textContent=c.ifade;li.append(q);
+      var s1=document.createElement('span');s1.textContent='Neden: '+c.neden;var s2=document.createElement('span');s2.textContent='Nereden bakılır: '+c.nasil;li.append(s1,s2);}
+    var sel=document.createElement('select');sel.id='res'+i;sel.setAttribute('aria-label','Kararın');
+    [['','Kararın nedir?'],['dogru',KARAR.dogru],['duzelt',KARAR.duzelt],['cikar',KARAR.cikar]].forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];sel.append(op);});
+    sel.value=c.res||'';sel.onchange=function(){c.res=sel.value;li.className=c.res?'res':'';refresh();save();};li.append(sel);ul.append(li);});}
+async function getClaims(){
+  var p='Aşağıdaki ders materyalinde, öğretmenin kullanmadan önce KENDİSİNİN doğrulaması gereken ifadeleri bul: olgular, sayılar, formüller, tarihler, özel adlar, dil bilgisi kuralları, örnek cümlelerin doğruluğu, süre ve düzey uygunluğu. '
+   +'Sen doğrulama yapma, yalnızca listele. En az 2, en çok 4 madde. Yalnızca bir JSON dizisi döndür, başka hiçbir şey yazma. Biçim: '
+   +'[{"ifade":"metinden en çok 14 kelimelik alıntı","neden":"neden kontrol edilmeli, bir kısa cümle","nasil":"nereden kontrol edilir, bir kısa cümle"}]\n\nMATERYAL:\n'+paper.value;
+  perr.textContent='';setBusy(true,'Makinenin kontrol listesi bekleniyor…');
+  try{var arr=await sample.json(p);
+    if(!Array.isArray(arr))throw {msg:'Liste okunamadı. Yeniden çıkar ya da kendi maddeni ekle.'};
+    var own=S.claims.filter(function(c){return c.own;});
+    S.claims=arr.slice(0,5).map(function(x){return {ifade:String(x&&x.ifade||'').slice(0,200),neden:String(x&&x.neden||'').slice(0,200),nasil:String(x&&x.nasil||'').slice(0,200),res:''};}).filter(function(c){return c.ifade;}).concat(own);
+    setP('Liste hazır. Doğrulamak sende: her satıra karar ver.');
+  }catch(e){say(e);setP('Liste çıkarılmadı. Yeniden çıkar ya da kendi maddeni ekle.');}
+  busy=false;$('stopBtn').hidden=true;drawClaims();refresh();save();}
+$('claimsBtn').onclick=getClaims;
+$('addClaim').onclick=function(){S.claims.push({ifade:'',neden:'',nasil:'',res:'',own:true});drawClaims();refresh();save();var el=$('own'+(S.claims.length-1));if(el)el.focus();};
+$('next3').onclick=function(){var n=S.claims.length,f=S.claims.filter(function(c){return c.res==='duzelt';}).length,x=S.claims.filter(function(c){return c.res==='cikar';}).length;
+  S.sum[3]='Doğrulama: '+n+' ifadeye baktın; '+f+' düzeltme, '+x+' çıkarma.';stepTo(4);refresh();save();};
+
+// Kapı 4
+['y1','y2','y3'].forEach(function(id){$(id).onchange=function(){if($(id).checked)$('y0').checked=false;refresh();save();};});
+$('y0').onchange=function(){if($('y0').checked)['y1','y2','y3'].forEach(function(i){$(i).checked=false;});refresh();save();};
+$('next4').onclick=function(){var any=$('y1').checked||$('y2').checked||$('y3').checked,l=$('labelTxt').value.trim();
+  if(!S.label){paper.value=paper.value.replace(/\s+$/,'')+'\n\n'+(dij()?'Aracın alt kısmında şu not görünsün: «'+l+'»':l);S.label=true;}
+  S.sum[4]=(any?'YAZEK’te etik beyan gerekir.':'Ders hazırlığı: beyan gerekmez.')+' Not eklendi, kişisel veri yok.';stepTo(5);refresh();save();};
+
+// Kapı 5
+$('hintBtn').onclick=async function(){var before=paper.value;
+  var p='Aşağıdaki ders materyalini, öğrencinin düşünmesini elinden almayacak biçimde yeniden yaz. Cevapları ve hazır cümleleri verme; yerine ipucu, yönlendirici soru ve öğrencinin kendi kendini kontrol edeceği bir adım koy. '
+   +'Öğretmenin öğrenciden beklediği düşünme: «'+$('think').value.trim()+'». İçeriği, düzeyi ve öğretmenin yaptığı düzeltmeleri koru. Uzunluğu belirgin biçimde artırma. Son satırdaki açıklama notunu aynen koru. Düz metin yaz; yıldız, diyez kullanma. Yalnızca materyali yaz.\n\nMATERYAL:\n'+before;
+  if(dij())p=HINT_DIJ(before);
+  setBusy(true,'Makinenin ipucu veren hâle çevirmesi bekleniyor…');var t=await ask(p);busy=false;$('stopBtn').hidden=true;
+  if(t){paper.value=t;S.hinted=true;setP('Çevrildi. Son sözü yine sen söyle: beğenmediğin yeri düzelt.');}else{paper.value=before;setP('Çevrilmedi.');}
+  refresh();save();};
+function drawRecord(){var ul=$('record');ul.textContent='';S.rows.forEach(function(r){var li=document.createElement('li'),b=document.createElement('b');b.textContent=r[0]+': ';li.append(b,r[1]);ul.append(li);});}
+$('finish').onclick=function(){S.sum[5]='Öğrencinin işi: '+$('think').value.trim().slice(0,120);
+  var any=$('y1').checked||$('y2').checked||$('y3').checked;
+  S.rows=[['1 · Hedef',$('kime').value.trim()+' · '+$('neyi').value.trim()],['2 · Kalem',(S.sum[2]||'').replace(/^Kalem sende: /,'')],['3 · Doğrulama',(S.sum[3]||'').replace(/^Doğrulama: /,'')],
+    ['4 · Açıklık',any?'Öğrenciyle kullanılacak: YAZEK’te etik beyan verilecek. Not eklendi.':'Yalnızca ders hazırlığı. Not eklendi.'],['5 · Düşünme',$('think').value.trim()]];
+  drawRecord();stepTo(6);
+  setP(dij()?'Bitti. Yönerge senin kararlarınla hazır. Aşağıdan devam et.':'Bitti. '+words(paper.value)+' kelimelik materyal senin kararlarınla hazır. Aşağıdan devam et.');
+  refresh();save();$('g6').scrollIntoView({block:'nearest'});};
+$('copyAll').onclick=function(){copyText(paper.value,$('copied'),paper);};
+$('stopBtn').onclick=function(){var d=$('relay');if(d.open){d.close();if(ctl)ctl();}};
+$('tur').onchange=function(){turTouched=true;refresh();save();};
+
+// Makinenin işi: sayfa yapay zekâya kendisi bağlanmaz. İstek metnini gösterir; kullanıcı kendi sohbetine yapıştırıp cevabı geri getirir.
+function relay(prompt,json){return new Promise(function(res,rej){var d=$('relay');
+  $('rPrompt').value=prompt;$('rAns').value='';$('rErr').textContent='';$('rCopied').textContent='';d.showModal();$('rPrompt').scrollTop=0;
+  function cancel(){S.cancels++;save();rej({code:'cancelled'});}
+  ctl=cancel;
+  $('rCopy').onclick=function(){(navigator.clipboard?navigator.clipboard.writeText(prompt):Promise.reject()).then(function(){$('rCopied').textContent='Kopyalandı. Şimdi sohbetine yapıştır.';},function(){$('rPrompt').focus();$('rPrompt').select();$('rCopied').textContent='Metni seçtim; Ctrl/Cmd+C ile kopyala.';});};
+  $('rOk').onclick=function(){var t=$('rAns').value.trim();if(t.length<10){$('rErr').textContent='Önce yapay zekânın cevabını buraya yapıştır.';return;}
+    if(json){var m=t.match(/\[[\s\S]*\]/),v;try{v=JSON.parse(m?m[0]:t);}catch(e){$('rErr').textContent='Liste okunamadı. Cevabın tamamını, köşeli parantezleriyle birlikte yapıştır.';return;}S.asks++;d.close();res(v);}
+    else{S.asks++;d.close();res({text:t});}};
+  $('rCancel').onclick=function(){d.close();cancel();};
+  d.oncancel=function(){cancel();};});}
+sample=function(p){return relay(p,false);};sample.json=function(p){return relay(p,true);};
+
+document.addEventListener('input',function(e){
+  // Hedefte simülasyon, oyun gibi bir söz geçiyorsa çıktı türünü dijital araca çevir (kullanıcı elle seçmediyse).
+  if(!turTouched&&S.step===1&&e.target&&e.target.id==='neyi')$('tur').value=/sim[uü]lasyon|oyun|uygulama|etkile[sş]imli|interaktif|animasyon|dijital/i.test($('neyi').value)?'dijital':'sinif';
+  if(e.target&&e.target.id==='sumText')return;
+  pull();gatePhase();refresh();save();});
+document.addEventListener('change',function(){pull();gatePhase();save();});
+
+/* ---------- Açılış ---------- */
+load();push();drawClaims();drawRecord();
+if(SEND_URL){
+  $('privNote').textContent='Adın sorulmaz. Yazdıkların, en sonda “Kaydı gönder”e basana kadar yalnızca bu cihazda tutulur; basarsan kayıt araştırmacının Google E-Tablosuna gider, basmazsan hiçbir yere gitmez. İstediğin an bırakabilirsin. Sorular not için değildir; sana en doğru geleni işaretle.';
+  $('sumNote').textContent='Aşağıdaki kayıt, “Kaydı gönder”e basarsan olduğu gibi araştırmacıya gider ve deneme tamamlanır. İçinde adın yok; göndermeden önce okuyabilirsin.';
+  $('footNote').textContent='Bu sayfa, sen en sonda “Kaydı gönder”e basmadıkça hiçbir yere veri göndermez.';}
+if(/bekleniyor…$/.test(S.pmsg))S.pmsg=S.step>1?'Kaldığın yerden devam et.':'';
+pstate.textContent=S.pmsg||'Taslak burada görünecek. Önce hedefini yaz.';
+show();
+})();
+</script>
+</body>
+</html>
